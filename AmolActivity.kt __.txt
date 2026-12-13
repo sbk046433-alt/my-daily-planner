@@ -1,0 +1,263 @@
+package com.dailyplanner.app
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Calendar
+
+private data class AmolRow(
+    val id: Int,
+    val title: String,
+    val countText: String,
+    val badgeColor: Color
+)
+
+private val amolItems = listOf(
+    AmolRow(1, "সূরা ফাতেহা", "১ বার", Color(0xFF0D9488)),
+    AmolRow(2, "সূরা ফালাক", "৩ বার", Color(0xFF0284C7)),
+    AmolRow(3, "আয়াতুল কুরসি", "৩ বার", Color(0xFF2563EB)),
+    AmolRow(4, "সুবহানাল্লাহ", "৩৩ বার", Color(0xFF7C3AED)),
+    AmolRow(5, "আলহামদুলিল্লাহ", "৩৩ বার", Color(0xFF9333EA)),
+    AmolRow(6, "আল্লাহু আকবার", "৩৪ বার", Color(0xFFC026D3)),
+    AmolRow(7, "আল্লাহর ৯৯ নাম", "১ বার", Color(0xFFD97706)),
+    AmolRow(8, "আল্লাহুম্মা আজিরনি মিনান্নার", "৭ বার", Color(0xFFDC2626)),
+    AmolRow(9, "হাসবি আল্লাহু, লা ইলাহা ইল্লাহু, আলাইহি তাওয়াক্কালতু ওয়া হুয়া রাব্বুল আর্শিল আযীম।", "৭ বার", Color(0xFF059669)),
+    AmolRow(10, "আল্লাহুম্মা ইন্নি আসআলুকাল হুদা ওয়াত-তুকা ওয়াল-আফাফা, ওয়াল-গেনা।", "৭ বার", Color(0xFF4F46E5)),
+    AmolRow(11, "আল্লাহুম্মা সুখনা, হুসনাল খাওয়াতিম।", "৭ বার", Color(0xFFDB2777)),
+    AmolRow(12, "লা-হাওলা ওলা কুওয়াতা ইল্লা বিল্লাহ।", "১০০ বার", Color(0xFF047857)),
+    AmolRow(13, "আল্লাহুম্মা সাল্লি আলা সাইয়েদেনা মোহাম্মদ", "১০০ বার", Color(0xFFB45309))
+)
+
+private fun currentSlot12h(): String {
+    val cal = Calendar.getInstance()
+    val y = cal.get(Calendar.YEAR)
+    val m = cal.get(Calendar.MONTH) + 1
+    val d = cal.get(Calendar.DAY_OF_MONTH)
+    val ap = if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
+    return "$y-$m-$d-$ap"
+}
+
+private fun bnNum(n: Int): String {
+    val map = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+    return n.toString().map { if (it.isDigit()) map[it - '0'] else it }.joinToString("")
+}
+
+class AmolActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("shobuj_amol_prefs", Context.MODE_PRIVATE)
+
+        setContent {
+            MaterialTheme {
+                var routineMode by remember { mutableStateOf(true) }
+
+                val checkedMap = remember {
+                    mutableStateMapOf<Int, Boolean>().apply {
+                        val nowSlot = currentSlot12h()
+                        if (prefs.getString("slot", "") != nowSlot) {
+                            prefs.edit().clear().putString("slot", nowSlot).apply()
+                            amolItems.forEach { put(it.id, false) }
+                        } else {
+                            amolItems.forEach { put(it.id, prefs.getBoolean("done_${it.id}", false)) }
+                        }
+                    }
+                }
+
+                LaunchedEffect(routineMode) {
+                    val nowSlot = currentSlot12h()
+                    if (prefs.getString("slot", "") != nowSlot) {
+                        prefs.edit().clear().putString("slot", nowSlot).apply()
+                        amolItems.forEach { checkedMap[it.id] = false }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (!routineMode) Color(0xFF065F46) else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (routineMode) "রুটিন মোড (আমলে যেতে সুইচ দিন)" else "আমল মোড চালু",
+                                color = if (!routineMode) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Switch(
+                                checked = !routineMode,
+                                onCheckedChange = { amolOn -> routineMode = !amolOn }
+                            )
+                        }
+                    }
+
+                    if (routineMode) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "দৈনিক রুটিন চালু আছে — আমল দেখতে উপরের সুইচ চাপুন",
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(20.dp)
+                            )
+                        }
+                    } else {
+                        val doneTotal = checkedMap.values.count { it }
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 60.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0xFF065F46), Color(0xFF0D9488))
+                                            )
+                                        )
+                                        .padding(14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "বিসমিল্লাহির রহমানির রহিম",
+                                            color = Color.White,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "সম্পন্ন: ${bnNum(doneTotal)}/${bnNum(amolItems.size)}",
+                                            color = Color(0xFFFDE68A),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            itemsIndexed(amolItems) { idx, item ->
+                                val isDone = checkedMap[item.id] ?: false
+                                val bg by animateColorAsState(
+                                    if (isDone) Color(0xFFDCFCE7) else MaterialTheme.colorScheme.surface
+                                )
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(
+                                            1.dp,
+                                            if (isDone) Color(0xFF16A34A) else item.badgeColor.copy(alpha = 0.4f),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            val next = !isDone
+                                            checkedMap[item.id] = next
+                                            prefs.edit()
+                                                .putString("slot", currentSlot12h())
+                                                .putBoolean("done_${item.id}", next)
+                                                .apply()
+                                        },
+                                    colors = CardDefaults.cardColors(containerColor = bg)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isDone) Color(0xFF16A34A) else Color.Transparent)
+                                                .border(
+                                                    2.dp,
+                                                    if (isDone) Color(0xFF16A34A) else Color.Gray,
+                                                    CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isDone) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = "${bnNum(idx + 1)}. ${item.title}",
+                                            modifier = Modifier.weight(1f),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (isDone) Color(0xFF16A34A) else item.badgeColor
+                                        ) {
+                                            Text(
+                                                text = item.countText,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
